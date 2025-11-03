@@ -1,0 +1,36 @@
+version: 0.2
+env:
+  variables:
+    DBT_PROFILES_DIR: "."
+phases:
+  install:
+    runtime-versions:
+      python: 3.9
+    commands:
+      - pip install --upgrade pip
+      - pip install dbt-core dbt-snowflake jq
+  pre_build:
+    commands:
+      - echo "Fetching Snowflake secret..."
+      - aws secretsmanager get-secret-value --secret-id /dbt/demo/snowflake --query SecretString --output text > /tmp/sf_secret.json
+      - export SNOWFLAKE_ACCOUNT=$(jq -r .account /tmp/sf_secret.json)
+      - export SNOWFLAKE_USER=$(jq -r .user /tmp/sf_secret.json)
+      - export SNOWFLAKE_PASS=$(jq -r .password /tmp/sf_secret.json)
+      - export SNOWFLAKE_ROLE=$(jq -r .role /tmp/sf_secret.json)
+      - export SNOWFLAKE_WAREHOUSE=$(jq -r .warehouse /tmp/sf_secret.json)
+      - export SNOWFLAKE_DB=$(jq -r .database /tmp/sf_secret.json)
+      - export SNOWFLAKE_SCHEMA=$(jq -r .schema /tmp/sf_secret.json)
+      - dbt debug --profiles-dir .
+  build:
+    commands:
+      - dbt deps --profiles-dir .
+      - dbt run --profiles-dir .
+      - dbt test --profiles-dir .
+      - dbt docs generate --profiles-dir .
+  post_build:
+    commands:
+      - aws s3 cp --recursive target/ s3://venkatkommisetty/
+artifacts:
+  files:
+    - "target/**"
+  base-directory: target
